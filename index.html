@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TRANSMISSÃO: Protocolo Necrópole v2</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Creepster&family=Roboto+Mono:wght@400;700&family=Open+Sans:ital,wght@0,400;0,700;1,400&display=swap');
+
+        /* --- Configurações Base e Temas --- */
+        :root {
+            --bg-color: #030303;
+            --text-color: #a3bffa; /* Azul pálido fantasmagórico */
+            --accent-color: #881111; /* Vermelho sangue */
+            --ui-bg: #111;
+            --ui-border: #333;
+            --font-main: 'Roboto Mono', monospace;
+            --font-title: 'Creepster', cursive;
+        }
+
+        body.high-contrast {
+            --bg-color: #000000;
+            --text-color: #FFFF00;
+            --accent-color: #FFFFFF;
+            --ui-bg: #000000;
+            --ui-border: #FFFF00;
+        }
+
+        body.dyslexic {
+            --font-main: 'Open Sans', sans-serif;
+            letter-spacing: 0.1em;
+            line-height: 1.8;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: var(--font-main);
+            transition: all 0.3s ease;
+            overflow-x: hidden;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* --- VLibras Widget Space --- */
+        .vlibras-container { z-index: 9999; }
+
+        /* --- Animações e Efeitos Visuais --- */
+        @keyframes glitch {
+            0% { transform: translate(0) }
+            20% { transform: translate(-2px, 2px) }
+            40% { transform: translate(-2px, -2px) }
+            60% { transform: translate(2px, 2px) }
+            80% { transform: translate(2px, -2px) }
+            100% { transform: translate(0) }
+        }
+
+        .glitch-text {
+            animation: glitch 0.3s cubic-bezier(.25, .46, .45, .94) both infinite;
+            color: var(--accent-color) !important;
+            text-shadow: 2px 2px #ff0000, -2px -2px #00ff00;
+        }
+
+        .crt-overlay {
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            background-size: 100% 2px, 3px 100%;
+            pointer-events: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            z-index: 50;
+            mix-blend-mode: overlay;
+        }
+
+        /* Estilos para a Imagem da Cena */
+        #scene-image-container {
+            position: relative;
+            height: 250px;
+            overflow: hidden;
+            border-bottom: 2px solid var(--ui-border);
+            background: #000;
+        }
+
+        #current-scene-image {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            opacity: 0; /* Começa invisível para fade-in */
+            transition: opacity 1s ease-in-out;
+            /* Filtros pesados para dar o tom apocalíptico nas imagens da API */
+            filter: grayscale(100%) contrast(130%) brightness(60%) sepia(20%);
+        }
+
+        #current-scene-image.loaded {
+            opacity: 1;
+        }
+
+        #image-loading-placeholder {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #080808;
+            color: #333;
+            font-family: var(--font-title);
+            letter-spacing: 2px;
+            z-index: -1;
+        }
+
+        /* --- UI Elements --- */
+        .game-btn {
+            background: var(--ui-bg);
+            border: 1px solid var(--text-color);
+            color: var(--text-color);
+            padding: 12px 20px;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-transform: uppercase;
+            font-weight: bold;
+            font-size: 0.9rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .game-btn:hover:not(:disabled) {
+            background: var(--text-color);
+            color: var(--bg-color);
+            box-shadow: 0 0 15px var(--text-color);
+        }
+
+        .game-btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            filter: grayscale(1);
+        }
+
+        .fire-btn { border-color: var(--accent-color); color: var(--accent-color); }
+        .fire-btn:hover:not(:disabled) { background: var(--accent-color); color: white; box-shadow: 0 0 15px var(--accent-color); }
+
+        .inventory-item {
+            border: 1px solid var(--ui-border);
+            padding: 4px 8px;
+            margin: 2px;
+            font-size: 0.75em;
+            background: #1a1a1a;
+            display: inline-block;
+            color: #ccc;
+        }
+
+        #narrative-log {
+            flex: 1;
+            overflow-y: auto;
+            border: 1px solid var(--ui-border);
+            padding: 20px;
+            background: rgba(0,0,0,0.8);
+            margin-bottom: 20px;
+            scroll-behavior: smooth;
+            box-shadow: inset 0 0 30px #000;
+            max-height: 40vh; /* Limite de altura para telas menores */
+        }
+
+        .log-entry {
+            margin-bottom: 15px;
+            border-left: 3px solid var(--ui-border);
+            padding-left: 12px;
+            opacity: 0;
+            animation: fadeIn 0.8s forwards;
+            line-height: 1.6;
+            text-shadow: 1px 1px 2px #000;
+        }
+        
+        .log-entry.radio { border-left-color: #0f0; color: #afa; font-style: italic; font-family: 'Courier New', monospace; background: rgba(0, 20, 0, 0.3); }
+        .log-entry.fail { border-left-color: #f00; color: #f88; background: rgba(20, 0, 0, 0.3); }
+        .log-entry.success { border-left-color: #ff0; color: #ffeb3b; background: rgba(20, 20, 0, 0.3); }
+        .log-entry.system { border-left: none; text-align: center; color: #555; font-size: 0.8em; letter-spacing: 1px; }
+
+        @keyframes fadeIn { to { opacity: 1; } }
+
+        /* Acessibilidade Toolbar */
+        #a11y-bar {
+            background: #080808;
+            padding: 8px;
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            border-bottom: 1px solid #333;
+            flex-wrap: wrap;
+        }
+    </style>
+</head>
+<body>
+
+    <div vw class="enabled">
+        <div vw-access-button class="active"></div>
+        <div vw-plugin-wrapper>
+            <div class="vw-plugin-top-wrapper"></div>
+        </div>
+    </div>
+    <script src="https://vlibras.gov.br/app/vlibras-plugin.js"></script>
+    <script>
+        window.addEventListener('load', function() {
+            try { if (typeof window.VLibras === 'function') new window.VLibras().init(); } 
+            catch (error) { console.error('VLibras erro:', error); }
+        });
+    </script>
+
+    <div id="a11y-bar" role="toolbar" aria-label="Ferramentas de Acessibilidade">
+        <button class="game-btn text-xs py-1" onclick="toggleContrast()">Alto Contraste</button>
+        <button class="game-btn text-xs py-1" onclick="toggleDyslexia()">Fonte Legível</button>
+        <button class="game-btn text-xs py-1" onclick="changeFontSize(1)">A+</button>
+        <button class="game-btn text-xs py-1" onclick="changeFontSize(-1)">A-</button>
+    </div>
+
+    <div class="crt-overlay"></div>
+
+    <div id="start-screen" class="flex flex-col items-center justify-center h-full z-10 p-8 text-center bg-black fixed inset-0">
+        <h1 style="font-family: 'Creepster', cursive; font-size: 4rem; color: var(--accent-color); margin-bottom: 10px; text-shadow: 0 0 10px #f00, 0 0 30px #500;">TRANSMISSÃO</h1>
+        <h2 class="text-xl mb-8 tracking-[0.5em] text-gray-500">PROTOCOLO NECRÓPOLE V2</h2>
+        <p class="max-w-xl mb-8 text-gray-400 leading-relaxed">O mundo silenciou há três anos. O que restou não é mais humano. Seu único guia é a estática do rádio e o medo incontrolável de se tornar comida.</p>
+        <button id="start-btn" class="game-btn text-2xl px-10 py-4 fire-btn" onclick="initGame()">INICIAR SINAL</button>
+        <p class="mt-6 text-xs text-gray-600 uppercase tracking-widest animate-pulse">⚠ Fones de ouvido obrigatórios ⚠</p>
+    </div>
+
+    <main id="game-interface" class="hidden flex-1 p-2 md:p-4 max-w-5xl mx-auto w-full z-10 flex flex-col h-full">
+        
+        <header class="flex justify-between items-center mb-4 border-b border-gray-800 pb-2 bg-black bg-opacity-50 p-2">
+            <div>
+                <span class="text-xs uppercase tracking-widest text-gray-500">Local Atual:</span>
+                <span id="location-display" class="font-bold text-lg ml-2 text-white font-title text-accent-color tracking-wider">DESCONHECIDO</span>
+            </div>
+            <div id="radio-signal" class="hidden text-green-500 text-sm animate-pulse font-mono">📡 SINAL NECRÓPOLE ATIVO</div>
+        </header>
+
+        <div id="scene-image-container" class="mb-4 rounded-sm border border-gray-900 shadow-[0_0_20px_rgba(0,0,0,0.8)]">
+            <div id="image-loading-placeholder">CARREGANDO VISUAL...</div>
+            <img id="current-scene-image" src="" alt="Cena do jogo" crossorigin="anonymous">
+        </div>
+
+        <div id="narrative-log" role="log" aria-live="polite"></div>
+
+        <div id="action-area" class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-auto bg-black bg-opacity-70 p-4 border-t border-gray-800">
+            
+            <div class="md:col-span-2">
+                <h3 class="text-xs uppercase mb-3 text-gray-500 border-b border-gray-900 pb-1 tracking-widest">Decisões Táticas</h3>
+                <div id="controls-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    </div>
+            </div>
+
+            <div class="flex flex-col justify-between border-l border-gray-900 pl-4">
+                <div class="mb-4">
+                    <h3 class="text-xs uppercase mb-2 text-gray-500 tracking-widest">Inventário</h3>
+                    <div id="inventory-list" class="flex flex-wrap gap-2 min-h-[30px] p-2 bg-black bg-opacity-50 border border-ui-border rounded">
+                        <span class="text-gray-700 text-xs italic">Vazio...</span>
+                    </div>
+                </div>
+                
+                <div>
+                    <h3 class="text-xs uppercase mb-2 text-gray-500 tracking-widest">Frequência de Rádio</h3>
+                    <div class="flex flex-col gap-2 p-2 bg-black bg-opacity-50 border border-ui-border rounded">
+                        <input type="range" id="radio-tuner" min="88" max="108" step="0.1" value="88" class="w-full accent-red-900 h-2 bg-gray-800 rounded-lg appearance-none cursor-pointer">
+                        <div class="flex justify-between font-mono text-xs">
+                            <span id="freq-display" class="text-yellow-600">88.0 FM</span>
+                            <span id="freq-status" class="text-gray-700">SEM SINAL</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        /* --- Audio Engine (Mantido igual) --- */
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const synthesis = window.speechSynthesis;
+        let voice = null;
+
+        function loadVoice() {
+            const voices = synthesis.getVoices();
+            voice = voices.find(v => v.lang.includes('pt-BR') && v.name.includes('Google')) || 
+                    voices.find(v => v.lang === 'pt-BR');
+        }
+        if (synthesis.onvoiceschanged !== undefined) synthesis.onvoiceschanged = loadVoice;
+
+        function speak(text) {
+            if (synthesis.speaking) synthesis.cancel();
+            // Remove HTML tags para leitura limpa
+            const cleanText = text.replace(/<[^>]*>/g, ". ").replace(/\.\./g, ".");
+            const utterance = new SpeechSynthesisUtterance(cleanText);
+            utterance.voice = voice;
+            utterance.rate = 1.1; 
+            utterance.pitch = 0.85; // Tom ligeiramente mais grave
+            synthesis.speak(utterance);
+        }
+
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            const now = audioCtx.currentTime;
+
+            if (type === 'static') { // Ruído Branco simulado
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(50, now);
+                osc.frequency.linearRampToValueAtTime(800, now + 0.1);
+                gain.gain.setValueAtTime(0.04, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+                osc.start(now);
+                osc.stop(now + 0.2);
+            } else if (type === 'radio_tune') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(400, now);
+                osc.frequency.linearRampToValueAtTime(200, now + 0.5);
+                gain.gain.setValueAtTime(0.05, now);
+                gain.gain.linearRampToValueAtTime(0, now + 0.5);
+                osc.start(now);
+                osc.stop(now + 0.5);
+            } else if (type === 'horror') {
+                osc.type = 'sawtooth';
+                // Som mais dissonante e grave
+                osc.frequency.setValueAtTime(80, now);
+                osc.frequency.exponentialRampToValueAtTime(20, now + 2.5);
+                
+                const lfo = audioCtx.createOscillator();
+                lfo.type = 'sine';
+                lfo.frequency.value = 15; // Tremolo rápido
+                const lfoGain = audioCtx.createGain();
+                lfoGain.gain.value = 30;
+                lfo.connect(lfoGain);
+                lfoGain.connect(osc.frequency);
+                lfo.start(now);
+                lfo.stop(now + 2.5);
+
+                gain.gain.setValueAtTime(0.25, now);
+                gain.gain.linearRampToValueAtTime(0, now + 2.5);
+                osc.start(now);
+                osc.stop(now + 2.5);
+            } else if (type === 'success') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(400, now);
+                osc.frequency.exponentialRampToValueAtTime(800, now + 0.4);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.linearRampToValueAtTime(0, now + 0.4);
+                osc.start(now);
+                osc.stop(now + 0.4);
+            }
+        }
+
+        /* --- Game Database & Logic --- */
+        const gameState = {
+            inventory: [],
+            location: 'intro',
+            radioFreq: 98.5,
+            info: {
+                hasCoordinates: false,
+                knowsRiver: false,
+                knowsBridge: false
+            }
+        };
+
+        // Database de Locais com Narrativa Aprimorada e Seeds de Imagem
+        // Usamos seeds numéricas para garantir que a API picsum retorne a mesma imagem para o mesmo local.
+        const locations = {
+            'intro': {
+                name: 'Abrigo Subterrâneo',
+                imageSeed: 101, 
+                text: "A estática do rádio perfura seu sono inquieto. Três anos desde que o silêncio caiu sobre o mundo. A 'Primeira Onda' não apenas matou 90% da população; ela os torceu em algo faminto. <br><br>O ar do seu abrigo improvisado tem gosto de mofo e desespero. Sua última lata de comida está vazia. Os rumores sobre a 'Necrópole', um bunker lendário e autossustentável ao norte, são sua única âncora de esperança agora.",
+                actions: [
+                    { label: "Pegar Kit de Sobrevivência", action: "take_basics", cond: "!hasItem('radio')" },
+                    { label: "Emergir para a Cidade Morta", action: "go_city_hub", cond: "hasItem('radio')" }
+                ]
+            },
+            'city_hub': {
+                name: 'O Cruzamento Central',
+                imageSeed: 102,
+                text: "Você emerge sob um céu cinzento e pesado. O centro da cidade é um labirinto de concreto quebrado e ossos secos. O silêncio é quebrado apenas pelo vento uivando através de janelas estilhaçadas.<br><br>À esquerda, o esqueleto do <b>Hospital São Lucas</b>, suas portas de vidro manchadas de marrom seco. À direita, o <b>Supermercado FoodZ</b>, uma boca escura e aberta. O vento traz o cheiro inconfundível de podridão vindo do rio ao norte.",
+                actions: [
+                    { label: "Investigar Supermercado", action: "go_market" },
+                    { label: "Investigar Hospital", action: "go_hospital" },
+                    { label: "Seguir Rumo ao Rio Doce", action: "go_river", cond: "state.info.knowsRiver" }
+                ]
+            },
+            'supermarket': {
+                name: 'Supermercado FoodZ - Interior',
+                imageSeed: 103,
+                text: "O cheiro aqui dentro é de comida podre e ratos. Prateleiras derrubadas formam um labirinto de metal retorcido. Carrinhos de compra estão tombados como esqueletos de bestas metálicas. No fundo, na seção de lazer saqueada, algo útil se destaca no meio da sujeira.",
+                actions: [
+                    { label: "Vasculhar Seção de Pesca/Camping", action: "search_market_loot", cond: "!hasItem('remo')" },
+                    { label: "Voltar ao Cruzamento", action: "go_city_hub" }
+                ]
+            },
+            'hospital': {
+                name: 'Hospital São Lucas - Térreo',
+                imageSeed: 104,
+                text: "O ar é gelado, quimico, com notas de formol vencido e cobre. Corredores escuros se estendem como gargantas. Há marcas de arranhões profundos nas paredes a uma altura desumana. Na recepção devastada, o balcão da farmácia ainda pode conter sobras ignoradas pelos primeiros saqueadores.",
+                actions: [
+                    { label: "Procurar Injetáveis/Curativos", action: "search_hospital_loot", cond: "!hasItem('medkit')" },
+                    { label: "Voltar ao Cruzamento", action: "go_city_hub" }
+                ]
+            },
+            'rio': {
+                name: 'Margens do Rio Doce',
+                imageSeed: 105,
+                text: "A água é escura, oleosa e lenta. A ponte principal colapsou no rio, seus destroços formando uma represa parcial de concreto e carros enferrujados. <br><br>Presa na lama da margem, há uma canoa de fibra velha. Sem algo para propeli-la, a correnteza traiçoeira te levaria para longe do seu destino.",
+                actions: [
+                    { label: "Usar Canoa e Remo", action: "cross_river", cond: "hasItem('remo')" },
+                    { label: "Avaliar a Canoa (Sem Remo)", action: "look_river_fail", cond: "!hasItem('remo')" },
+                    { label: "Retornar à Cidade", action: "go_city_hub" }
+                ]
+            },
+            'lago': {
+                name: 'O Lago dos Mortos',
+                imageSeed: 106,
+                text: "Você cruzou a correnteza, mas o que vê agora paralisa seu sangue. O lago da represa não tem água visível na superfície. É uma massa sólida, flutuante e compacta de milhares de cadáveres inchados. A horda que caiu ou foi jogada aqui ao longo dos anos.<br><br>Do outro lado, a quilômetros de distância, você vê as luzes fracas da Necrópole. A única ponte até lá é caminhar sobre <i>eles</i>.",
+                encounter: true,
+                actions: [
+                    { label: "Correr Sobre os Corpos (Alto Risco)", action: "run_bodies", style: "fire-btn" },
+                    { label: "Rastejar Furtivamente (Lento)", action: "crawl_bodies" },
+                    { label: "Usar Medkit (Curar Ferimentos)", action: "use_medkit", cond: "hasItem('medkit')" }
+                ]
+            },
+            'necropole': {
+                name: 'Portões da Necrópole',
+                imageSeed: 107,
+                text: "Você pisa em terra firme, coberto de lodo pútrido e tremendo de exaustão. Holofotes de alta potência no topo de uma muralha de concreto te cegam momentaneamente. <br><br>'PARE ONDE ESTÁ! IDENTIFIQUE-SE OU ABRIREMOS FOGO!', a voz metálica explode de um alto-falante. Você levanta o rádio sintonizado. O zumbido dos motores hidráulicos do portão de aço maciço começa a soar como música.",
+                actions: [
+                    { label: "Entrar no Bunker", action: "win", style: "fire-btn" }
+                ]
+            }
+        };
+
+        function initGame() {
+            loadVoice();
+            document.getElementById('start-screen').style.display = 'none';
+            document.getElementById('game-interface').classList.remove('hidden');
+            document.getElementById('game-interface').classList.add('flex');
+            
+            logText("SISTEMA ONLINE... INICIANDO PROTOCOLO DE SOBREVIVÊNCIA.", "system");
+            setTimeout(() => {
+                gotoLocation('intro');
+                setupRadio();
+            }, 1200);
+        }
+
+        function logText(text, type = "normal") {
+            const log = document.getElementById('narrative-log');
+            const entry = document.createElement('div');
+            entry.className = `log-entry ${type}`;
+            entry.innerHTML = text;
+            log.appendChild(entry);
+            log.scrollTop = log.scrollHeight;
+        }
+
+        function updateInventory() {
+            const container = document.getElementById('inventory-list');
+            container.innerHTML = '';
+            if (gameState.inventory.length === 0) {
+                container.innerHTML = '<span class="text-gray-700 text-xs italic">Vazio...</span>';
+                return;
+            }
+            gameState.inventory.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'inventory-item';
+                div.innerHTML = item.icon + " " + item.name;
+                container.appendChild(div);
+            });
+        }
+
+        function gotoLocation(locId) {
+            gameState.location = locId;
+            const loc = locations[locId];
+            
+            // Atualiza UI de Texto
+            document.getElementById('location-display').innerText = loc.name;
+            logText(loc.text);
+            speak(loc.text);
+
+            // Atualiza Imagem Dinâmica via API (Picsum com Seed para consistência)
+            const imgElement = document.getElementById('current-scene-image');
+            imgElement.classList.remove('loaded'); // Inicia fade-out
+            
+            // Usamos um pequeno timeout para permitir o efeito de fade-out antes de trocar a fonte
+            setTimeout(() => {
+                 // URL da API geradora de imagem. Usamos 'picsum.photos/seed/{id}/...'
+                 // O seed garante a mesma imagem para o mesmo local.
+                 // Adicionamos /800/400 para o tamanho.
+                 const newImageSrc = `https://picsum.photos/seed/${loc.imageSeed}/800/450`;
+                 
+                 imgElement.src = newImageSrc;
+                 
+                 // Quando carregar, faz o fade-in
+                 imgElement.onload = () => {
+                     imgElement.classList.add('loaded');
+                 };
+            }, 300);
+
+            // Efeitos de Ambiente
+            if (loc.encounter) {
+                document.body.classList.add('glitch-text');
+                playSound('horror');
+                document.getElementById('scene-image-container').style.borderColor = 'var(--accent-color)';
+            } else {
+                document.body.classList.remove('glitch-text');
+                document.getElementById('scene-image-container').style.borderColor = '#333';
+            }
+
+            renderActions(loc);
+        }
+
+        function renderActions(loc) {
+            const container = document.getElementById('controls-container');
+            container.innerHTML = '';
+
+            loc.actions.forEach(act => {
+                let allowed = true;
+                if (act.cond) {
+                    try {
+                        const state = gameState; 
+                        // Avaliação segura da condição
+                        allowed = eval(act.cond.replace("hasItem", "checkItem")); 
+                    } catch(e) { console.error(e); allowed = false; }
+                }
+
+                if (allowed) {
+                    const btn = document.createElement('button');
+                    btn.className = `game-btn ${act.style || ''}`;
+                    btn.innerHTML = act.label;
+                    btn.onclick = () => handleAction(act.action);
+                    container.appendChild(btn);
+                }
+            });
+        }
+
+        function checkItem(id) {
+            return gameState.inventory.some(i => i.id === id);
+        }
+
+        function handleAction(action) {
+            // Limpa o log de sistema anterior para focar na ação
+            const systemLogs = document.querySelectorAll('.log-entry.system');
+            systemLogs.forEach(log => log.remove());
+
+            if (action === 'take_basics') {
+                gameState.inventory.push({ id: 'radio', name: 'Rádio Portátil', icon: '📻' });
+                gameState.inventory.push({ id: 'faca', name: 'Faca de Combate', icon: '🔪' });
+                logText("Você prende o rádio no cinto e sente o peso tranquilizador da faca na mão.", "success");
+                playSound('success');
+                updateInventory();
+                renderActions(locations['intro']);
+                logText("TUTORIAL: Use o sintonizador deslizante à direita para encontrar a frequência 98.5 FM.", "system");
+            }
+            else if (action === 'go_city_hub') gotoLocation('city_hub');
+            else if (action === 'go_market') gotoLocation('supermarket');
+            else if (action === 'go_hospital') gotoLocation('hospital');
+            else if (action === 'go_river') gotoLocation('rio');
+            
+            else if (action === 'search_market_loot') {
+                gameState.inventory.push({ id: 'remo', name: 'Remo de Kayak Duplo', icon: '🚣' });
+                gameState.inventory.push({ id: 'comida', name: 'Feijão Enlatado (Vencido)', icon: '🥫' });
+                logText("Entre os destroços de uma prateleira de camping, você puxa um remo de fibra resistente. Também encontra algumas latas amassadas.", "success");
+                playSound('success');
+                updateInventory();
+                renderActions(locations['supermarket']);
+            }
+            
+            else if (action === 'search_hospital_loot') {
+                gameState.inventory.push({ id: 'medkit', name: 'Injetor de Adrenalina & Bandagem', icon: '💉' });
+                logText("Atrás do balcão quebrado, em um cofre de remédios arrombado, um kit de emergência militar permanece intocado. Sorte pura.", "success");
+                playSound('success');
+                updateInventory();
+                renderActions(locations['hospital']);
+            }
+
+            else if (action === 'look_river_fail') {
+                logText("A canoa de fibra parece íntegra, mas sem um remo, a correnteza oleosa te arrastaria para os destroços da ponte em minutos. Inútil.", "fail");
+            }
+
+            else if (action === 'cross_river') {
+                logText("Você empurra a canoa para a água negra. O remo corta a superfície oleosa. Mãos pálidas e inchadas emergem brevemente tentando segurar a borda do barco, mas você rema com força, deixando-as para trás.", "system");
+                // Transição dramática
+                document.getElementById('controls-container').innerHTML = '<span class="text-gray-500 animate-pulse">Remando...</span>';
+                setTimeout(() => gotoLocation('lago'), 4000);
+            }
+
+            else if (action === 'run_bodies') {
+                playSound('horror');
+                if (Math.random() > 0.4) { // 60% de chance de falha
+                    logText("Você corre, pisando nos torsos inchados. A superfície cede. Uma mão fria agarra seu tornozelo com força esmagadora! Você grita e chuta o crânio podre até se soltar, mas o aperto rasgou sua perna.", "fail");
+                    speak("Alerta de ferimento crítico.");
+                } else {
+                    logText("Adrenalina pura. Você corre leve como a morte sobre a tapete de cadáveres. Eles se agitam com o movimento, mas você é rápido demais para ser agarrado.", "success");
+                }
+                setTimeout(() => gotoLocation('necropole'), 4500);
+            }
+
+            else if (action === 'crawl_bodies') {
+                logText("Você se deita de bruços sobre os corpos. O cheiro é indescritível. Você rasteja lentamente, sentindo a textura da pele fria sob suas mãos. Eles gemem e se movem ligeiramente, mas te confundem com mais um deles.", "success");
+                setTimeout(() => gotoLocation('necropole'), 6000);
+            }
+            
+            else if (action === 'use_medkit') {
+                logText("Você crava o injetor de adrenalina na coxa e enfaixa os arranhões. O mundo ganha foco nítido. O medo recua, substituído por uma determinação química.", "success");
+                playSound('success');
+                const idx = gameState.inventory.findIndex(i => i.id === 'medkit');
+                if(idx > -1) gameState.inventory.splice(idx, 1);
+                updateInventory();
+                // Re-renderiza para remover a opção de usar medkit
+                renderActions(locations['lago']);
+            }
+
+            else if (action === 'win') {
+                logText("<h1 style='color:var(--accent-color); font-size:2em; text-shadow: 0 0 10px var(--accent-color); font-family: var(--font-title)'>ACESSO CONCEDIDO</h1>", "success");
+                logText("Os portões se abrem com um estrondo. Soldados com armadura completa te puxam para dentro antes que o mar de mortos atrás de você reaja. Você está salvo. Por enquanto.", "normal");
+                speak("Protocolo de admissão iniciado. Bem vindo à Necrópole.");
+                document.getElementById('controls-container').innerHTML = '';
+                document.getElementById('radio-signal').innerHTML = "SINAL PERDIDO // CONEXÃO SEGURA ESTABELECIDA";
+                document.getElementById('radio-signal').classList.remove('text-green-500', 'animate-pulse');
+                document.getElementById('radio-signal').classList.add('text-gray-600');
+            }
+        }
+
+        /* --- Radio System --- */
+        function setupRadio() {
+            const tuner = document.getElementById('radio-tuner');
+            const display = document.getElementById('freq-display');
+            const status = document.getElementById('freq-status');
+            
+            tuner.addEventListener('input', (e) => {
+                const val = parseFloat(e.target.value);
+                display.innerText = val.toFixed(1) + " FM";
+                
+                // Audio feedback de tuning
+                if (Math.random() > 0.6) playSound('static');
+
+                if (Math.abs(val - gameState.radioFreq) < 0.4) {
+                    status.innerText = "SINAL FORTE DETECTADO";
+                    status.className = "text-green-500 animate-pulse font-bold";
+                    document.getElementById('radio-signal').classList.remove('hidden');
+                    
+                    if (!gameState.info.hasCoordinates) {
+                        gameState.info.hasCoordinates = true;
+                        gameState.info.knowsRiver = true;
+                        playRadioMessage(1);
+                    }
+                } else {
+                    status.innerText = "CHIADO ESTÁTICO...";
+                    status.className = "text-gray-700";
+                    document.getElementById('radio-signal').classList.add('hidden');
+                }
+            });
+        }
+
+        function playRadioMessage(id) {
+            playSound('radio_tune');
+            let msg = "";
+            
+            if (id === 1) {
+                msg = "NECRÓPOLE CHAMANDO EM CANAL ABERTO. Atenção sobreviventes. As estradas principais são zonas de morte, repito, ZONAS DE MORTE. A horda migrou para o asfalto. A única rota de extração viável é fluvial. Desçam o Rio Doce e cruzem o 'Lago dos Mortos' a pé. Nós abriremos o portão norte para qualquer um que conseguir chegar vivo.";
+                logText(`📻 <b>TRANSMISSÃO 98.5 FM:</b> "${msg}"`, "radio");
+                speak("Mensagem prioritária interceptada: " + msg);
+                
+                // Atualiza o mundo baseada na informação
+                setTimeout(() => {
+                    logText("<i>NOVA INFORMAÇÃO: Evitar estradas. Rota segura pelo Rio e depois cruzar o Lago a pé.</i>", "system");
+                    // Se estiver no hub, atualiza os botões para liberar a rota do rio
+                    if (gameState.location === 'city_hub') renderActions(locations['city_hub']);
+                }, 9000);
+            }
+        }
+
+        /* --- Accessibility Helpers --- */
+        let fontSize = 16;
+        function changeFontSize(delta) {
+            fontSize = Math.max(14, Math.min(22, fontSize + delta));
+            document.documentElement.style.fontSize = fontSize + 'px';
+        }
+        function toggleDyslexia() { document.body.classList.toggle('dyslexic'); }
+        function toggleContrast() { document.body.classList.toggle('high-contrast'); }
+
+    </script>
+</body>
+</html>
